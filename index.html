@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Greenhouse Goods – E-Commerce Demo</title>
+<style>
+:root{--bg:#f3f1ea;--card:#fff;--tx:#1d2a22;--mu:#66736b;--pr:#2f6b4f;--prt:#fff;--bd:#dcd8cc;--ok:#2f6b4f;--er:#b3382c;--wa:#b7791f}
+@media(prefers-color-scheme:dark){:root{--bg:#121714;--card:#1b231e;--tx:#e6ece7;--mu:#98a69d;--pr:#6fbf95;--prt:#0f1a14;--bd:#2c3730;--ok:#6fbf95;--er:#e47b6e;--wa:#e0b25a}}
+*{box-sizing:border-box}
+html{color-scheme:light dark}
+body{margin:0;font:16px/1.5 Georgia,'Times New Roman',serif;background:var(--bg);color:var(--tx)}
+h1,h2,h3,button,input,select,textarea,nav,.ui{font-family:system-ui,-apple-system,'Segoe UI',sans-serif}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:14px 20px;background:var(--card);border-bottom:1px solid var(--bd);position:sticky;top:0;z-index:5}
+.brand{font:700 22px Georgia,serif;color:var(--pr);text-decoration:none;margin-right:auto}
+nav{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+nav a{color:var(--tx);text-decoration:none;padding:6px 10px;border-radius:6px;font-size:15px}
+nav a:hover,nav a.on{background:var(--bd)}
+main{max-width:1060px;margin:0 auto;padding:20px}
+h2{font-size:24px;margin:0 0 14px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px}
+input,select,textarea{font-size:15px;padding:9px 11px;border:1px solid var(--bd);border-radius:6px;background:var(--card);color:var(--tx);width:100%}
+.bar input{flex:1;min-width:160px;width:auto}.bar select{width:auto}
+button{font-size:15px;padding:9px 14px;border-radius:6px;border:1px solid var(--bd);background:var(--card);color:var(--tx);cursor:pointer}
+button.p{background:var(--pr);color:var(--prt);border-color:var(--pr);font-weight:600}
+button.d{color:var(--er)}button.sm{padding:5px 9px;font-size:13px}
+button:disabled{opacity:.5;cursor:not-allowed}
+:focus-visible{outline:2px solid var(--pr);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:16px}
+.pimg{font-size:54px;text-align:center;background:var(--bg);border-radius:8px;padding:14px 0;margin-bottom:10px}
+.pn{font:600 17px system-ui;margin:0}.mu{color:var(--mu);font-size:14px}
+.pr{font:700 18px system-ui;color:var(--pr)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.lines>div{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--bd)}
+.lines .nm{flex:1}
+.qty{display:flex;align-items:center;gap:6px}
+.qty span{min-width:22px;text-align:center}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:560px){.two{grid-template-columns:1fr}}
+label{display:block;font:600 13px system-ui;margin:10px 0 4px}
+.badge{font:600 12px system-ui;padding:2px 8px;border-radius:99px;background:var(--bd)}
+.track{display:flex;gap:4px;margin:10px 0}
+.track div{flex:1;text-align:center;font:12px system-ui;padding:6px 2px;border-radius:5px;background:var(--bg);color:var(--mu);border:1px solid var(--bd)}
+.track .done{background:var(--pr);color:var(--prt);border-color:var(--pr)}
+.track.x div{background:var(--bg);color:var(--er)}
+.tabs{display:flex;gap:6px;margin-bottom:14px}.tabs button.on{background:var(--pr);color:var(--prt)}
+table{width:100%;border-collapse:collapse;font:14px system-ui}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--bd)}
+.scroll{overflow-x:auto}
+#toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,80px);background:var(--tx);color:var(--bg);padding:10px 18px;border-radius:8px;font:14px system-ui;transition:transform .2s;z-index:9}
+#toast.show{transform:translate(-50%,0)}#toast.err{background:var(--er);color:#fff}
+.empty{text-align:center;padding:40px 10px;color:var(--mu)}
+.demo{font:13px system-ui;color:var(--mu);margin-top:12px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="#shop">Greenhouse Goods</a>
+  <nav id="nav" aria-label="Main"></nav>
+</header>
+<main id="app"></main>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* ===== "Database" layer: collections persisted in localStorage ===== */
+const DB = {
+  get(k){ try{ return JSON.parse(localStorage.getItem('gg_'+k)) || [] }catch{ return [] } },
+  set(k,v){ localStorage.setItem('gg_'+k, JSON.stringify(v)) }
+};
+const uid = () => Math.random().toString(36).slice(2,10);
+async function hash(s){
+  if(window.crypto && crypto.subtle){
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+    return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+  }
+  return btoa(s);
+}
+const STATUSES = ['Pending','Processing','Shipped','Delivered'];
+
+async function seed(){
+  if(DB.get('users').length) return;
+  DB.set('users',[
+    {id:uid(),name:'Store Admin',email:'admin@store.com',pw:await hash('admin123'),role:'admin'},
+    {id:uid(),name:'Demo User',email:'user@store.com',pw:await hash('user123'),role:'user'}
+  ]);
+  const P=(name,price,stock,category,emoji,description)=>({id:uid(),name,price,stock,category,emoji,description});
+  DB.set('products',[
+    P('Monstera plant',34,12,'Plants','🪴','Easy, glossy-leafed climber for bright rooms.'),
+    P('Snake plant',22,20,'Plants','🌿','Nearly indestructible. Tolerates low light.'),
+    P('Ceramic pot',18,30,'Pots','🏺','Hand-glazed pot with drainage hole, 6 inch.'),
+    P('Hanging planter',26,15,'Pots','🧺','Macramé hanger with cotton rope.'),
+    P('Watering can',24,10,'Tools','🚿','Long-spout copper can, 1.5 litre.'),
+    P('Pruning shears',29,8,'Tools','✂️','Stainless steel, spring-loaded.'),
+    P('Potting mix',12,40,'Supplies','🌱','Peat-free mix for houseplants, 5 litre.'),
+    P('Plant food',9,3,'Supplies','🧪','Liquid fertiliser, feeds for 3 months.')
+  ]);
+}
+
+/* ===== Simulated REST API: every call checks the session and role ===== */
+const me = () => { try{ return JSON.parse(localStorage.getItem('gg_session')) }catch{ return null } };
+function need(role){
+  const u = me();
+  if(!u) throw Error('401: Log in to continue.');
+  if(role && u.role!==role) throw Error('403: Admin access only.');
+  return u;
+}
+const API = {
+  async register(name,email,pw){                                   // POST /api/auth/register
+    email = email.trim().toLowerCase();
+    if(!name.trim()||!email||pw.length<6) throw Error('Enter a name, an email, and a password of 6+ characters.');
+    const users = DB.get('users');
+    if(users.some(u=>u.email===email)) throw Error('That email is already registered.');
+    users.push({id:uid(),name:name.trim(),email,pw:await hash(pw),role:'user'});
+    DB.set('users',users);
+    return API.login(email,pw);
+  },
+  async login(email,pw){                                           // POST /api/auth/login
+    const u = DB.get('users').find(u=>u.email===email.trim().toLowerCase());
+    if(!u || u.pw!==await hash(pw)) throw Error('Email or password is incorrect.');
+    const s = {id:u.id,name:u.name,email:u.email,role:u.role};
+    localStorage.setItem('gg_session',JSON.stringify(s));
+    return s;
+  },
+  logout(){ localStorage.removeItem('gg_session') },               // POST /api/auth/logout
+  products(q='',cat='All'){                                        // GET /api/products
+    q = q.toLowerCase();
+    return DB.get('products').filter(p=>(cat==='All'||p.category===cat)&&(p.name+p.description).toLowerCase().includes(q));
+  },
+  saveProduct(p){                                                  // POST|PUT /api/products (admin)
+    need('admin');
+    if(!p.name.trim()||!(p.price>=0)||!(p.stock>=0)) throw Error('Enter a name, a price, and a stock count.');
+    const all = DB.get('products');
+    if(p.id){ const i=all.findIndex(x=>x.id===p.id); all[i]={...all[i],...p}; }
+    else all.push({...p,id:uid()});
+    DB.set('products',all);
+  },
+  deleteProduct(id){                                               // DELETE /api/products/:id (admin)
+    need('admin'); DB.set('products',DB.get('products').filter(p=>p.id!==id));
+  },
+  createOrder(cart,address){                                       // POST /api/orders
+    const u = need();
+    const products = DB.get('products'), items=[];
+    for(const [pid,qty] of Object.entries(cart)){
+      const p = products.find(x=>x.id===pid);
+      if(!p) continue;
+      if(p.stock<qty) throw Error(`Only ${p.stock} of "${p.name}" left in stock.`);
+      items.push({productId:pid,name:p.name,emoji:p.emoji,price:p.price,qty});
+    }
+    if(!items.length) throw Error('Your cart is empty.');
+    if(!address.name||!address.street||!address.city) throw Error('Complete the shipping address.');
+    items.forEach(i=>{ products.find(p=>p.id===i.productId).stock-=i.qty });
+    DB.set('products',products);
+    const order = {id:'ORD-'+uid().toUpperCase().slice(0,6),userId:u.id,userName:u.name,items,
+      total:items.reduce((s,i)=>s+i.price*i.qty,0),address,status:'Pending',date:new Date().toISOString()};
+    const orders = DB.get('orders'); orders.unshift(order); DB.set('orders',orders);
+    return order;
+  },
+  orders(){                                                        // GET /api/orders (own, or all for admin)
+    const u = need(), all = DB.get('orders');
+    return u.role==='admin' ? all : all.filter(o=>o.userId===u.id);
+  },
+  setStatus(id,status){                                            // PATCH /api/orders/:id (admin)
+    need('admin');
+    const all = DB.get('orders'), o = all.find(o=>o.id===id);
+    if(status==='Cancelled' && o.status!=='Cancelled'){              // restock cancelled items
+      const ps = DB.get('products');
+      o.items.forEach(i=>{ const p=ps.find(p=>p.id===i.productId); if(p) p.stock+=i.qty });
+      DB.set('products',ps);
+    }
+    o.status = status; DB.set('orders',all);
+  }
+};
+
+/* ===== Helpers ===== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = n => '$'+Number(n).toFixed(2);
+const getCart = () => { try{ return JSON.parse(localStorage.getItem('gg_cart'))||{} }catch{ return {} } };
+const setCart = c => { localStorage.setItem('gg_cart',JSON.stringify(c)); route(); };
+const state = {q:'',cat:'All',tab:'products',edit:null};
+function toast(m,err){
+  const t=$('#toast'); t.textContent=m; t.className='show'+(err?' err':'');
+  clearTimeout(toast.t); toast.t=setTimeout(()=>t.className='',2600);
+}
+async function run(fn){ try{ await fn() }catch(e){ toast(e.message,true) } }
+
+/* ===== Cart actions ===== */
+function addToCart(id){
+  const p = DB.get('products').find(p=>p.id===id), c = getCart();
+  if((c[id]||0)>=p.stock) return toast('No more stock available.',true);
+  c[id]=(c[id]||0)+1; setCart(c); toast('Added to cart.');
+}
+function changeQty(id,d){
+  const c=getCart(), p=DB.get('products').find(p=>p.id===id);
+  const n=(c[id]||0)+d;
+  if(n>p.stock) return toast('No more stock available.',true);
+  if(n<=0) delete c[id]; else c[id]=n;
+  setCart(c);
+}
+
+/* ===== Views ===== */
+function header(){
+  const u=me(), n=Object.values(getCart()).reduce((a,b)=>a+b,0), h=location.hash||'#shop';
+  const l=(href,t)=>`<a href="${href}" class="${h===href?'on':''}">${t}</a>`;
+  $('#nav').innerHTML = l('#shop','Shop')+l('#cart',`Cart (${n})`)+
+    (u? l('#orders',u.role==='admin'?'All orders':'My orders')+(u.role==='admin'?l('#admin','Admin'):'')+
+        `<a href="#" onclick="API.logout();location.hash='#shop';route();return false">Log out (${esc(u.name)})</a>`
+      : l('#login','Log in'));
+}
+
+function shop(){
+  const cats=['All',...new Set(DB.get('products').map(p=>p.category))];
+  const list=API.products(state.q,state.cat);
+  $('#app').innerHTML=`<h2>Plants, pots and tools</h2>
+  <div class="bar"><input id="q" placeholder="Search products" value="${esc(state.q)}" aria-label="Search products">
+  <select id="cat" aria-label="Category">${cats.map(c=>`<option ${c===state.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></div>
+  ${list.length?`<div class="grid">${list.map(p=>`<div class="card"><div class="pimg">${esc(p.emoji)}</div>
+    <h3 class="pn">${esc(p.name)}</h3><p class="mu">${esc(p.description)}</p>
+    <div class="row"><span class="pr">${money(p.price)}</span>
+    <button class="p sm" onclick="addToCart('${p.id}')" ${p.stock<1?'disabled':''}>${p.stock<1?'Sold out':'Add to cart'}</button></div>
+    <p class="mu" style="margin:6px 0 0">${p.stock<1?'Out of stock':p.stock<=5?'Only '+p.stock+' left':'In stock'}</p></div>`).join('')}</div>`
+    :'<div class="empty">No products match your search. Try a different word or category.</div>'}`;
+  $('#q').oninput=e=>{state.q=e.target.value;const pos=e.target.selectionStart;shop();const q=$('#q');q.focus();q.setSelectionRange(pos,pos)};
+  $('#cat').onchange=e=>{state.cat=e.target.value;shop()};
+}
+
+function cartV(){
+  const c=getCart(), ps=DB.get('products');
+  const rows=Object.entries(c).map(([id,q])=>({p:ps.find(p=>p.id===id),q})).filter(r=>r.p);
+  const total=rows.reduce((s,r)=>s+r.p.price*r.q,0);
+  $('#app').innerHTML=`<h2>Your cart</h2>`+(rows.length?`<div class="card"><div class="lines">${rows.map(({p,q})=>`
+    <div><span style="font-size:30px">${esc(p.emoji)}</span><div class="nm"><strong class="ui">${esc(p.name)}</strong><br><span class="mu">${money(p.price)} each</span></div>
+    <div class="qty"><button class="sm" onclick="changeQty('${p.id}',-1)" aria-label="Remove one">−</button><span>${q}</span><button class="sm" onclick="changeQty('${p.id}',1)" aria-label="Add one">+</button></div>
+    <strong class="ui" style="min-width:70px;text-align:right">${money(p.price*q)}</strong></div>`).join('')}</div>
+    <div class="row" style="margin-top:14px"><strong class="ui" style="font-size:18px">Total ${money(total)}</strong>
+    <button class="p" onclick="location.hash='#checkout'">Go to checkout</button></div></div>`
+    :'<div class="empty">Your cart is empty. <a href="#shop">Browse the shop</a> to add something.</div>');
+}
+
+function checkout(){
+  const u=me(), c=getCart(), ps=DB.get('products');
+  if(!Object.keys(c).length){ location.hash='#cart'; return; }
+  if(!u){ toast('Log in to place your order.',true); location.hash='#login'; return; }
+  const total=Object.entries(c).reduce((s,[id,q])=>s+(ps.find(p=>p.id===id)?.price||0)*q,0);
+  $('#app').innerHTML=`<h2>Checkout</h2><form class="card" id="f">
+    <label>Full name</label><input name="name" value="${esc(u.name)}" required>
+    <label>Street address</label><input name="street" required>
+    <div class="two"><div><label>City</label><input name="city" required></div><div><label>Postal code</label><input name="zip" required></div></div>
+    <label>Payment</label><select name="pay"><option>Cash on delivery (demo)</option><option>Card (demo, not charged)</option></select>
+    <div class="row" style="margin-top:16px"><strong class="ui" style="font-size:18px">Total ${money(total)}</strong><button class="p" type="submit">Place order</button></div></form>`;
+  $('#f').onsubmit=e=>{e.preventDefault();run(()=>{
+    const a=Object.fromEntries(new FormData(e.target));
+    const o=API.createOrder(c,a); localStorage.removeItem('gg_cart');
+    toast('Order '+o.id+' placed.'); location.hash='#orders';
+  })};
+}
+
+function login(){
+  $('#app').innerHTML=`<h2>Log in or register</h2><div class="two">
+  <form class="card" id="lf"><h3 class="pn">Log in</h3><label>Email</label><input name="email" type="email" required>
+  <label>Password</label><input name="pw" type="password" required><p><button class="p">Log in</button></p>
+  <p class="demo">Demo admin: admin@store.com / admin123<br>Demo user: user@store.com / user123</p></form>
+  <form class="card" id="rf"><h3 class="pn">Create an account</h3><label>Name</label><input name="name" required>
+  <label>Email</label><input name="email" type="email" required><label>Password (6+ characters)</label><input name="pw" type="password" required>
+  <p><button class="p">Register</button></p></form></div>`;
+  const done=()=>{location.hash=Object.keys(getCart()).length?'#checkout':'#shop';route()};
+  $('#lf').onsubmit=e=>{e.preventDefault();run(async()=>{const f=new FormData(e.target);await API.login(f.get('email'),f.get('pw'));toast('Welcome back.');done()})};
+  $('#rf').onsubmit=e=>{e.preventDefault();run(async()=>{const f=new FormData(e.target);await API.register(f.get('name'),f.get('email'),f.get('pw'));toast('Account created.');done()})};
+}
+
+function tracker(s){
+  if(s==='Cancelled') return '<div class="track x"><div>Order cancelled</div></div>';
+  const i=STATUSES.indexOf(s);
+  return `<div class="track">${STATUSES.map((t,n)=>`<div class="${n<=i?'done':''}">${t}</div>`).join('')}</div>`;
+}
+function orders(){
+  const u=me(); if(!u){ location.hash='#login'; return; }
+  const list=API.orders(), admin=u.role==='admin';
+  $('#app').innerHTML=`<h2>${admin?'All orders':'My orders'}</h2>`+(list.length?list.map(o=>`<div class="card" style="margin-bottom:14px">
+    <div class="row"><strong class="ui">${o.id}</strong><span class="mu">${new Date(o.date).toLocaleString()}</span></div>
+    ${admin?`<p class="mu" style="margin:2px 0">Customer: ${esc(o.userName)} · Ship to ${esc(o.address.street)}, ${esc(o.address.city)}</p>`:''}
+    ${tracker(o.status)}
+    <p class="mu" style="margin:4px 0">${o.items.map(i=>`${esc(i.emoji)} ${esc(i.name)} × ${i.qty}`).join(', ')}</p>
+    <div class="row"><strong class="ui">${money(o.total)}</strong>
+    ${admin?`<select style="width:auto" onchange="run(()=>{API.setStatus('${o.id}',this.value);toast('Order updated.');orders()})" aria-label="Order status">
+      ${[...STATUSES,'Cancelled'].map(s=>`<option ${s===o.status?'selected':''}>${s}</option>`).join('')}</select>`:''}</div></div>`).join('')
+    :'<div class="empty">No orders yet. <a href="#shop">Start shopping</a>.</div>');
+}
+
+function admin(){
+  const e=state.edit, ps=DB.get('products');
+  $('#app').innerHTML=`<h2>Admin</h2><div class="tabs"><button class="on">Manage products</button><button onclick="location.hash='#orders'">Manage orders</button></div>
+  <form class="card" id="pf"><h3 class="pn">${e?'Edit product':'Add a product'}</h3>
+  <div class="two"><div><label>Name</label><input name="name" value="${esc(e?.name)}" required></div>
+  <div><label>Category</label><input name="category" value="${esc(e?.category||'Plants')}" required></div>
+  <div><label>Price ($)</label><input name="price" type="number" min="0" step="0.01" value="${e?e.price:''}" required></div>
+  <div><label>Stock</label><input name="stock" type="number" min="0" step="1" value="${e?e.stock:''}" required></div>
+  <div><label>Emoji icon</label><input name="emoji" value="${esc(e?.emoji||'🌿')}" maxlength="4"></div>
+  <div><label>Description</label><input name="description" value="${esc(e?.description)}"></div></div>
+  <p><button class="p">${e?'Save changes':'Add product'}</button> ${e?'<button type="button" onclick="state.edit=null;admin()">Cancel</button>':''}</p></form>
+  <div class="card scroll" style="margin-top:16px"><table><tr><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th></th></tr>
+  ${ps.map(p=>`<tr><td>${esc(p.emoji)} ${esc(p.name)}</td><td>${esc(p.category)}</td><td>${money(p.price)}</td><td>${p.stock}</td>
+  <td style="white-space:nowrap"><button class="sm" onclick="state.edit=DB.get('products').find(x=>x.id==='${p.id}');admin();scrollTo(0,0)">Edit</button>
+  <button class="sm d" onclick="if(confirm('Delete this product?'))run(()=>{API.deleteProduct('${p.id}');toast('Product deleted.');admin()})">Delete</button></td></tr>`).join('')}</table></div>`;
+  $('#pf').onsubmit=ev=>{ev.preventDefault();run(()=>{
+    const f=Object.fromEntries(new FormData(ev.target));
+    API.saveProduct({...(e?{id:e.id}:{}),name:f.name,category:f.category.trim(),price:+f.price,stock:+f.stock,emoji:f.emoji||'📦',description:f.description});
+    toast(e?'Product updated.':'Product added.'); state.edit=null; admin();
+  })};
+}
+
+/* ===== Router ===== */
+function route(){
+  const h=(location.hash||'#shop').slice(1), u=me();
+  if(h==='admin' && (!u||u.role!=='admin')){ toast('Admin access only.',true); location.hash='#login'; return; }
+  header();
+  ({shop,cart:cartV,checkout,orders,admin,login}[h]||shop)();
+}
+window.addEventListener('hashchange',route);
+seed().then(route);
+</script>
+</body>
+</html>
